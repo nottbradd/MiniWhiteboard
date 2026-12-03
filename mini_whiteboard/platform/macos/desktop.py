@@ -163,12 +163,15 @@ class MacDesktop(QtDesktop):
 
     def configure_board(self, board):
         import AppKit
+        from ...appearance import LIQUID
         window = native_window(board)
         window.setLevel_(AppKit.NSFloatingWindowLevel)
         window.setHidesOnDeactivate_(False)
         window.setOpaque_(False)
         window.setBackgroundColor_(AppKit.NSColor.clearColor())
-        window.setHasShadow_(True)
+        # WindowServer adds a dark outline immediately outside the clear rim.
+        # The optical edge supplies the boundary on Liquid boards.
+        window.setHasShadow_(board.native_glass != LIQUID)
         # No CanJoinAllSpaces or FullScreenAuxiliary: retain normal Space membership.
         window.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorManaged)
         view = window.contentView()

@@ -1,7 +1,8 @@
 """Shared visual values; native compositor and accessibility policy stay in adapters."""
 from dataclasses import dataclass
+from math import atan2, tau
 from PySide6.QtCore import QEasingCurve, QElapsedTimer, QPointF, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPen, QRegion
+from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPen, QRegion
 
 ANIMATION_MS = 110
 ACCENT = '#2467f5'
@@ -64,6 +65,18 @@ def surface(theme, native_glass, policy, *, preview=False, popup=False):
     return tint
 
 
+def liquid_board_highlight(rect, radius):
+    """A single neutral stroke that catches the four arcs and fades on the flats."""
+    gradient = QConicalGradient(rect.center(), 0)
+    near_arc = radius * (1 - 2**-.5)
+    corner = atan2(rect.height()/2 - near_arc, rect.width()/2 - near_arc) / tau
+    for position in (0, .25, .5, .75, 1):
+        gradient.setColorAt(position, QColor(255, 255, 255, 30))
+    for position, alpha in ((corner, 142), (.5-corner, 164), (.5+corner, 121), (1-corner, 154)):
+        gradient.setColorAt(position, QColor(255, 255, 255, alpha))
+    return QBrush(gradient)
+
+
 def paint_surface(painter, rect, theme, native_glass, policy, *, popup=False, emphasis=0, preview=False):
     """Paint the legibility backing and fine edge underneath Qt foreground content."""
     from .settings import BORDER, BORDER_WIDTH
@@ -82,6 +95,8 @@ def paint_surface(painter, rect, theme, native_glass, policy, *, popup=False, em
             edge = QColor(248, 252, 255, 225)
         elif emphasis:
             edge = QColor(63, 91, 129, round(69 + 58*emphasis))
+        elif liquid and not popup:
+            edge = liquid_board_highlight(rect, radius)
         elif native_glass == FROSTED and not popup:
             # A single softly lit lip over the compositor's diffused colours.
             light = QLinearGradient(rect.topLeft(), rect.bottomRight())
@@ -90,7 +105,7 @@ def paint_surface(painter, rect, theme, native_glass, policy, *, popup=False, em
             light.setColorAt(1, QColor(248, 250, 246, 91))
             edge = QBrush(light)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        width = 1.5 if isinstance(edge, QBrush) else 1.0
+        width = 1.5 if native_glass == FROSTED and isinstance(edge, QBrush) else 1.0
         inset = width/2
         painter.setPen(QPen(edge, width))
         painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset),

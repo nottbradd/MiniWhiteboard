@@ -5,7 +5,9 @@
 BOARD_BAND = (.35, 3.5)
 BOARD_SAMPLES = ((1.5, .95, (.97, .86, .71, .42)),
                  (-4.5, .62, (.75, .85, .99, .43)))
-FIELD_BANDS = ((9.0, .16), (6.0, .38), (3.4, .84))
+# The clear base is only lightly present at the edge. The two corner lenses
+# supply the bend independently, so the straight sides need no heavy bevel.
+FIELD_BANDS = ((5.5, .055), (3.25, .12), (1.6, .24))
 SAMPLE_REACH = 1.4
 LENS_RADIUS_FACTOR = 2.2
 

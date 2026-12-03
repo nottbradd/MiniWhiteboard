@@ -76,7 +76,7 @@ jobs:
       - name: Measure the current and review builds on the same desktop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 6ef77af68cf101f77e5ac742b427b2f058f55a0d
+          ref: 7bdb9185f53789faa2741f879092203c1ebf8274
           path: baseline
           persist-credentials: false
       - run: python -u -m scripts.glass_benchmark baseline verification/glass/baseline.json White "Frosted Glass" "Liquid Glass" --idle-seconds ${{ matrix.os == 'windows-11-arm' && 12 || 4 }}
