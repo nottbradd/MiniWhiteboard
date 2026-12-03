@@ -94,10 +94,7 @@ class MacDesktop(QtDesktop):
                 board._native_finish = candidate
                 if candidate == LIQUID:
                     from .glass_rim import GlassRim
-                    try:
-                        board._glass_rim = GlassRim(parent, effect, compact=not hasattr(board, 'canvas'))
-                    except (AttributeError, ValueError, RuntimeError):
-                        board._glass_rim = None
+                    board._glass_rim = GlassRim(parent, effect, compact=not hasattr(board, 'canvas'))
                 self.sync_material(board)
                 return candidate
             except (AttributeError, RuntimeError, ValueError):

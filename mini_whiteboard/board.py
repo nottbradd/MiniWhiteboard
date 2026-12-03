@@ -167,7 +167,7 @@ class BoardWindow(QWidget):
             for spread in range(SHADOW, 0, -1):
                 painter.setBrush(QColor(30, 38, 45, 2 + (SHADOW-spread)//2))
                 painter.drawRoundedRect(paper.adjusted(-spread, -spread+1, spread, spread+1),
-                                        RADIUS+spread, RADIUS+spread)
+                                        self.corner_radius()+spread, self.corner_radius()+spread)
         if self.screenshot_surface:
             # No white rim/backing bleeds through the image's antialiased edge.
             # Neutral exposed paper remains useful if the image is later moved.

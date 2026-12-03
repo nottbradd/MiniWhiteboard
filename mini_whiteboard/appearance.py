@@ -9,7 +9,7 @@ GLASS_TINT = '#f5f5f7'
 GLASS_FALLBACK = '#edf0f5'
 WHITE = '#ffffff'
 HOVER = '#e5ecfb'
-GLASS_RADIUS = 32
+GLASS_RADIUS = 18
 POPOVER_RADIUS = 22
 UI_INK = '#181b24'
 UI_SECONDARY = '#4c5261'
@@ -57,7 +57,7 @@ def surface(theme, native_glass, policy, *, preview=False, popup=False):
     tint = QColor(GLASS_TINT)
     # Controls get their own legibility backing. Changing tint never moves ink
     # or alters the radius/blur of the native optical material.
-    alpha = 194 if popup else 22 if native_glass == LIQUID else 66
+    alpha = 194 if popup else 12 if native_glass == LIQUID else 66
     tint.setAlpha(32 if preview else alpha)
     return tint
 
@@ -73,7 +73,7 @@ def paint_surface(painter, rect, theme, native_glass, policy, *, popup=False, em
         # AppKit renders the displaced background, specular rim and dispersion.
         # Frost has a single quiet edge. The opaque material has no optical rim.
         liquid = native_glass == LIQUID and policy.transparency and not policy.high_contrast
-        edge = (QColor(255, 255, 255, 102) if liquid else QColor(79, 93, 110, 69))
+        edge = (QColor(255, 255, 255, 100) if liquid else QColor(79, 93, 110, 58))
         if policy.high_contrast:
             edge = QColor(UI_INK)
         elif preview:

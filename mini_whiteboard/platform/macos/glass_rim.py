@@ -1,5 +1,20 @@
 """A narrow band of live AppKit glass samples below the Qt artwork."""
 
+def rounded_band(size, inset, start, end, radius):
+    """Even-odd mask in view coordinates, concentric with the board's circular arc."""
+    import Quartz
+
+    width, height = size
+    path = Quartz.CGPathCreateMutable()
+    for depth in (start, end):
+        if min(width, height) <= 2 * depth:
+            break
+        rect = ((depth-inset, depth-inset), (width-2*depth, height-2*depth))
+        r = max(0, radius-depth)
+        outline = Quartz.CGPathCreateWithRoundedRect(rect, r, r, None)
+        Quartz.CGPathAddPath(path, None, outline)
+    return path
+
 
 class GlassRim:
     def __init__(self, parent, base, *, compact=False):
@@ -14,13 +29,29 @@ class GlassRim:
             layers = ((0.9, 0.14, (0.20, 0.60, 0.80, 0.52)),)
         else:
             self.start, self.width = 3.0, 3.3
-            layers = ((2.6, 0.93, (0.99, 0.49, 0.015, 0.91)),
-                      (-3.0, 0.49, (0.03, 0.42, 0.88, 0.93)))
+            layers = ((2.6, 0.79, (0.99, 0.49, 0.015, 0.84)),
+                      (-3.0, 0.48, (0.03, 0.42, 0.88, 0.88)))
 
         self.samples = []
+        self.base = base
+        self.field_mask = None
+        self.edge_bands = []
         self.key = None
         below = base
         try:
+            if not compact:
+                # The board transmits the desktop through its centre. Retain a
+                # small contribution from AppKit's clear material there, then
+                # increase it toward the rim. Controls have their own backing.
+                self.field_mask = Quartz.CALayer.layer()
+                self.field_mask.setBackgroundColor_(Quartz.CGColorCreateGenericGray(1, .09))
+                for depth, opacity in ((10, .20), (8, .40), (6, 1.0)):
+                    band = Quartz.CAShapeLayer.layer()
+                    band.setFillRule_(Quartz.kCAFillRuleEvenOdd)
+                    band.setOpacity_(opacity)
+                    self.field_mask.addSublayer_(band)
+                    self.edge_bands.append((depth, band))
+                base.layer().setMask_(self.field_mask)
             for inset, opacity, tint in layers:
                 view = AppKit.NSGlassEffectView.alloc().initWithFrame_(base.frame())
                 view.setStyle_(AppKit.NSGlassEffectViewStyleClear)
@@ -50,25 +81,29 @@ class GlassRim:
         Quartz.CATransaction.begin()
         try:
             Quartz.CATransaction.setDisableActions_(True)
+            if self.field_mask is not None:
+                self.field_mask.setFrame_(self.base.bounds())
+                for depth, band in self.edge_bands:
+                    band.setFrame_(self.field_mask.bounds())
+                    band.setPath_(rounded_band((width,height), 0, 0, depth, radius))
             for view, mask, inset in self.samples:
                 view.setHidden_(too_small)
                 if too_small:
                     continue
                 view.setFrame_(((x + inset, y + inset), (width - 2 * inset, height - 2 * inset)))
                 view.setCornerRadius_(max(0, radius - inset))
-                ring = Quartz.CGPathCreateMutable()
-                for d in (self.start, self.start + self.width):
-                    rect = ((d - inset, d - inset), (width - 2 * d, height - 2 * d))
-                    r = max(0, radius - d)
-                    outline = Quartz.CGPathCreateWithRoundedRect(rect, r, r, None)
-                    Quartz.CGPathAddPath(ring, None, outline)
                 mask.setFrame_(view.bounds())
-                mask.setPath_(ring)
+                mask.setPath_(rounded_band((width,height), inset, self.start,
+                                           self.start + self.width, radius))
             self.key = key
         finally:
             Quartz.CATransaction.commit()
 
     def close(self):
+        if self.field_mask is not None:
+            self.base.layer().setMask_(None)
+            self.field_mask = None
+            self.edge_bands.clear()
         for view, _mask, _inset in reversed(self.samples):
             view.removeFromSuperview()
         self.samples.clear()
