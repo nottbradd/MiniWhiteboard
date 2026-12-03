@@ -26,7 +26,9 @@ def configure(board, kind, radius, band):
         elif kind.startswith('regular'):
             view.setStyle_(AppKit.NSGlassEffectViewStyleRegular)
         elif kind.startswith('bend'):
-            _,reach,sampling,centre = kind.split('-')
+            style,reach,sampling,centre = kind.split('-')
+            if style=='bendRegular' or (style=='bendFirst' and inset>0) or (style=='bendSecond' and inset<0):
+                view.setStyle_(AppKit.NSGlassEffectViewStyleRegular)
             rect = view.bounds().size
             radius_sample = radius*float(sampling)
             filters = []
@@ -93,13 +95,15 @@ def main(out):
     thin=((2.0,.11),(1.1,.35))
     gentle=((1.5,.72,(.97,.86,.71,.30)),(-4.5,.42,(.75,.85,.99,.30)))
     clear=((1.5,.95,(1,1,1,0)),(-4.5,.62,(.79,.87,.99,.37)))
-    for label,style in (('warm',low),('soft',gentle),('clear',clear)):
-        for width in (1.75,3,4.25,5.75):
-            for radius in (1.65,2.2):
-                variants.append((f'{label}-w{width}-r{radius}',36.6,(.35,width),style,thin,f'bend-1.4-{radius}-1'))
-    for reach,rad,centre in ((1.05,1.5,.7),(1.3,1.8,.75),(1.2,2.0,.70),(1.5,1.8,1.2),
-                             (1.15,2.3,1.35),(1.35,2.0,1.15)):
-        variants.append((f'arc-{reach}-{rad}-{centre}',36.6,(.4,3.5),low,thin,f'bend-{reach}-{rad}-{centre}'))
+    for name,depth in (('soft',soft),('deep',deep)):
+        for width in (2.5,3.5,4.5):
+            for start in (.35,1.2):
+                variants.append((f'{name}-w{width}-s{start}',36.6,(start,width),low,depth,'bend-1.4-2.2-1'))
+    for name in ('Regular','First','Second'):
+        for width in (2.5,3.5,4.5):
+            variants.append((f'{name}-{width}',36.6,(.35,width),low,soft,f'bend{name}-1.4-2.2-1'))
+    for start in (1.9,2.6,3.4):
+        variants.append((f'inset-{start}',36.6,(start,3.0),low,soft,'bend-1.4-2.2-1'))
     rows={}
     try:
         for name,radius,band,layers,depth,kind in variants:
@@ -121,11 +125,11 @@ def main(out):
             rows[name]={}
             for palette in ('light','reel'):
                 bg.palette_name=palette
-                for phase in (None,-16,0,12):
+                for phase in (None,0,12):
                     bg.phase=phase;bg.update()
                     photograph(bg,out/f"{palette}-{name}-{'bare' if phase is None else phase}.png",settle_ms=85)
                 rows[name][palette]=[]
-                for phase in (-16,0,12):
+                for phase in (0,12):
                     m=measure(out,name,palette,phase)
                     src=measure(out,'uncovered',palette,phase)
                     basis=dict(src['rim_samples'])
