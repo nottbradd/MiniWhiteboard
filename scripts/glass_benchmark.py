@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import statistics
+import subprocess
 import sys
 import time
 
@@ -14,6 +15,7 @@ def main():
     p.add_argument('output', type=Path)
     p.add_argument('themes', nargs='+')
     p.add_argument('--idle-seconds', type=int, default=4, choices=range(1,61), metavar='1..60')
+    p.add_argument('--gpu', action='store_true', help='Sample device-wide idle GPU usage in a separate process')
     args = p.parse_args()
     sys.path.insert(0, str(args.source.resolve()))
     from PySide6.QtCore import QEvent, QEventLoop, QObject, QPointF, QTimer, Qt
@@ -62,6 +64,10 @@ def main():
         counter = Paints(b)
         rest(600)
         counter.n = 0
+        gpu = None
+        if args.gpu:
+            gpu = subprocess.Popen([sys.executable, str(Path(__file__).with_name('glass_gpu_sample.py')),
+                                    str(args.idle_seconds)], stdout=subprocess.PIPE, text=True)
         wall, cpu = time.perf_counter(), time.process_time()
         counter.started = wall
         rest(1000*args.idle_seconds)
@@ -69,6 +75,14 @@ def main():
         counter.started = None
         idle = dict(duration_s=duration, process_cpu_s=time.process_time()-cpu, paints=counter.n,
                     events_ms=counter.events)
+        if gpu is not None:
+            try:
+                output, _ = gpu.communicate(timeout=8)
+                idle['gpu'] = json.loads(output)
+            except (subprocess.TimeoutExpired, ValueError):
+                gpu.kill()
+                gpu.communicate()
+                idle['gpu'] = {'status': 'unavailable', 'reason': 'No timely driver measurement'}
         def send(kind, x, y):
             point = QPointF(x, y)
             btn = Qt.MouseButton.LeftButton
@@ -112,7 +126,8 @@ def main():
         report[theme] = dict(native=b.native_glass, idle=idle, drawing=dict(
             samples=count, committed_points=len(b.canvas.document.objects[0].points), paints=counter.n,
             duration_s=time.perf_counter()-wall, process_cpu_s=time.process_time()-cpu,
-            batch_median_ms=statistics.median(times), batch_p95_ms=p95(times), interval_p95_ms=p95(intervals)))
+            batch_median_ms=statistics.median(times), batch_p95_ms=p95(times),
+            batch_max_ms=max(times), interval_p95_ms=p95(intervals)))
         b.close()
         b.deleteLater()
         app.processEvents()

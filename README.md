@@ -283,8 +283,9 @@ and floating tools immediately. The former Glass preference opens as Frosted Gla
 Both glass boards use circular corners that grow with the smaller board dimension
 up to 42 logical pixels. Minimise and close sit directly on the surface, with
 feedback on hover, press and keyboard focus. On macOS 26, the centre of
-Liquid Glass transmits the desktop through a light tint. At each corner, Core
-Animation bends AppKit’s live glass sample along the rounded rim. The floating
+Liquid Glass transmits the desktop through a light tint. A thin neutral highlight
+fades along the straight edges and catches the corners, where Core Animation
+bends AppKit’s live glass sample. The floating
 tools and popovers have their own backing to keep labels legible.
 Frosted Glass diffuses the whole board evenly. Earlier supported Mac
 versions use Frosted Glass for either glass choice. Mac remains a Universal2
@@ -292,8 +293,9 @@ Preview for macOS 14 and later. The system draws native Mac menus.
 
 On compatible Windows 11 displays, Frosted Glass softens the live desktop behind
 the board. It was verified with a moving line on an NVIDIA RTX 5060 Ti. A native
-Windows layer could shift a blurred desktop sample, but the sharp line did not
-bend through the corner. The menu shows **Liquid Glass · uses Frosted Glass**.
+Windows layer shifted only the blurred sample. A separate DWM thumbnail experiment
+bent a sharp line from one named window but still showed the line when another
+window covered it. The menu shows **Liquid Glass · uses Frosted Glass**.
 Windows 10, remote sessions, the tested Hyper-V display driver, high contrast and
 disabled transparency use an opaque surface. The saved choice is restored when the
 display supports it again.

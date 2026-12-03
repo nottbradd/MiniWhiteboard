@@ -2,11 +2,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QRectF, QSettings, Qt
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 
-from mini_whiteboard.appearance import DisplayPolicy, FROSTED, LIQUID, THEMES, surface
+from mini_whiteboard.appearance import DisplayPolicy, FROSTED, LIQUID, THEMES, corner_radius, paint_surface, surface
 from mini_whiteboard.board import BoardWindow
 from mini_whiteboard.clipboard import rendered_image
 from mini_whiteboard.document import Text
@@ -20,6 +20,25 @@ from tests.qt_case import APP, QtCase, wait_until
 
 
 class FinishTests(QtCase):
+    def test_liquid_highlight_catches_circular_corners_and_fades_on_flat_edges(self):
+        for width, height in ((420, 210), (210, 420)):
+            for scale in (1, 2):
+                image = QImage(width*scale, height*scale, QImage.Format.Format_ARGB32_Premultiplied)
+                image.setDevicePixelRatio(scale)
+                image.fill(Qt.GlobalColor.transparent)
+                rect = QRectF(0, 0, width, height)
+                with QPainter(image) as painter:
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    paint_surface(painter, rect, LIQUID, LIQUID, DisplayPolicy())
+                radius = corner_radius(rect, LIQUID)
+                arc = round((radius - (radius-.5) * 2**-.5) * scale)
+                peak = max(image.pixelColor(x, y).alpha() for y in range(arc-2, arc+3)
+                           for x in range(arc-2, arc+3))
+                flat = image.pixelColor(image.width()//2, 0).alpha()
+                self.assertGreater(peak, flat+45)
+                self.assertGreater(flat, image.pixelColor(image.width()//2, 10*scale).alpha())
+                self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+
     def test_migration_and_restart_only_write_the_appearance_key(self):
         with TemporaryDirectory() as directory:
             path = str(Path(directory)/'prefs.ini')
