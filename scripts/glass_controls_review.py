@@ -25,6 +25,29 @@ def global_rect(widget):
     return QRect(widget.mapToGlobal(QPoint()), widget.size())
 
 
+def mac_corner_targets(board, background):
+    """Ask WindowServer which window receives each point on the visible board."""
+    import AppKit
+    from mini_whiteboard.platform.macos.desktop import native_window
+
+    paper = board.paper_rect().toAlignedRect()
+    primary_height = AppKit.NSScreen.screens()[0].frame().size.height
+    windows = {native_window(board).windowNumber(): 'board',
+               native_window(background).windowNumber(): 'background'}
+    positions = {'body': paper.center(), 'exterior': paper.bottomLeft() + QPoint(0, 12),
+                 'top_left': paper.topLeft() + QPoint(1, 1),
+                 'top_right': paper.topRight() + QPoint(-1, 1),
+                 'bottom_left': paper.bottomLeft() + QPoint(1, -1),
+                 'bottom_right': paper.bottomRight() + QPoint(-1, -1)}
+    result = {}
+    for label, point in positions.items():
+        pos = board.mapToGlobal(point)
+        window = AppKit.NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(
+            (pos.x(), primary_height - pos.y()), 0)
+        result[label] = windows.get(window, 'another window')
+    return result
+
+
 def activate_owned_board(board):
     board.activate_explicitly()
     if sys.platform != 'win32':
@@ -212,6 +235,9 @@ def run(folder):
                     report['window_actions'][f'{mode}/{scene}']={
                         button.accessibleName():window_icon_measurement(shown,bare,button,region) for button in buttons}
             manager.close_options(refocus=True)
+            if sys.platform == 'darwin':
+                QTest.qWait(130)
+                report.setdefault('corner_targets', {})[mode] = mac_corner_targets(board, bg)
         platform.desktop.display_policy = original_policy
         prefs.set_theme('Liquid Glass')
         board.refresh_appearance()
@@ -266,22 +292,7 @@ def run(folder):
         QTest.qWait(200)
         checks['restore'] = board.isVisible() and board.appearance_theme == 'Liquid Glass'
         if sys.platform == 'darwin':
-            # WindowServer's point lookup can be made without AX privileges.
-            # Check a known body and exterior point before interpreting a corner.
-            import AppKit
-            from mini_whiteboard.platform.macos.desktop import native_window
-            primary_height = AppKit.NSScreen.screens()[0].frame().size.height
-            paper = board.paper_rect().toAlignedRect()
-            bnum = native_window(board).windowNumber()
-            bgnum = native_window(bg).windowNumber()
-            found = {}
-            for label,point in (('body',paper.center()), ('corner',paper.topLeft()+QPoint(1,1)),
-                                ('exterior', paper.bottomLeft()+QPoint(0,12))):
-                pos = board.mapToGlobal(point)
-                number = AppKit.NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(
-                    (pos.x(),primary_height-pos.y()),0)
-                found[label] = 'board' if number == bnum else 'background' if number == bgnum else 'another window'
-            report['WindowServer point lookup'] = found
+            report['WindowServer point lookup'] = mac_corner_targets(board, bg)
     finally:
         platform.desktop.display_policy = original_policy
         (folder/'controls.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -298,6 +309,10 @@ def run(folder):
     for mode, visibility in report.get('native_tool_visibility', {}).items():
         if not visibility['target_is_toolbar']:
             raise RuntimeError(f'Toolbar was occluded in the {mode} photographs.')
+    for mode, hits in report.get('corner_targets', {}).items():
+        if any(window != ('board' if label == 'body' else 'background')
+               for label, window in hits.items()):
+            raise RuntimeError(f'{mode} WindowServer point lookup: {hits}')
     if report.get('focus_contrast',0) < 3:
         raise RuntimeError('Keyboard focus missed its contrast target')
     for scene, pair in report['window_actions'].items():

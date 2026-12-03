@@ -1,5 +1,6 @@
 """Disposable second process for the opt-in native clipboard checks."""
 import json
+import hashlib
 import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QImage
@@ -18,6 +19,9 @@ if '--publish' in sys.argv:
 else:
     image = clipboard.image()
     mime = clipboard.mimeData()
-    print(json.dumps({'image': not image.isNull(), 'size': [image.width(), image.height()],
-                      'editable': mime.hasFormat(CLIPBOARD_MIME),
-                      'payload_bytes': mime.data(CLIPBOARD_MIME).size()}), flush=True)
+    result = {'image': not image.isNull(), 'size': [image.width(), image.height()],
+              'editable': mime.hasFormat(CLIPBOARD_MIME), 'payload_bytes': mime.data(CLIPBOARD_MIME).size()}
+    if '--pixel-hash' in sys.argv and not image.isNull():
+        rgba = image.convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+        result['sha256'] = hashlib.sha256(rgba.constBits()).hexdigest()
+    print(json.dumps(result), flush=True)

@@ -51,14 +51,6 @@ jobs:
         run: |
           Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion
           Get-CimInstance Win32_ComputerSystem | Select-Object Model
-      - name: Photograph candidate rim samples on a neutral field
-        if: contains(github.event.head_commit.message, '[rim-study]') && matrix.os == 'macos-26'
-        run: python -u -m scripts.glass_rim_study verification/rim-study
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: always() && contains(github.event.head_commit.message, '[rim-study]') && matrix.os == 'macos-26'
-        with:
-          name: rim-study
-          path: verification/rim-study
       - name: Run regression suite on the older Cocoa runtime
         if: matrix.os == 'macos-15'
         env:
@@ -72,6 +64,9 @@ jobs:
       - name: Move a separate window behind the three stationary boards
         if: always() && (matrix.os == 'macos-26' || matrix.os == 'macos-15')
         run: python -u -m scripts.glass_design_review verification/glass/moving-window
+      - name: Compare screenshot, export and clipboard pixels on a disposable desktop
+        if: always() && (matrix.os == 'macos-26' || matrix.os == 'windows-2025')
+        run: python -u -m scripts.windows_glass_content_check verification/glass/content --native-clipboard
       - name: Save the one-board optical evidence before interaction tests
         if: matrix.os == 'macos-26'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

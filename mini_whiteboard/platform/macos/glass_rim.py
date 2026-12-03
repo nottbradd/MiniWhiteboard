@@ -2,10 +2,12 @@
 
 # The native lens supplies displacement. Its sampling band and the opacity of
 # the clear field are independent of the Qt rim highlight.
-BOARD_BAND = (0.65, 2.6)
-BOARD_SAMPLES = ((2.8, .77, (.88, .74, .56, .43)),
-                 (-3.2, .38, (.64, .77, .88, .46)))
-FIELD_BANDS = ((5, .12), (3.0, .35), (1.4, .70))
+BOARD_BAND = (.35, 3.5)
+BOARD_SAMPLES = ((1.5, .95, (.97, .86, .71, .42)),
+                 (-4.5, .62, (.75, .85, .99, .43)))
+FIELD_BANDS = ((9.0, .16), (6.0, .38), (3.4, .84))
+SAMPLE_REACH = 1.4
+LENS_RADIUS_FACTOR = 2.2
 
 def rounded_band(size, inset, start, end, radius):
     """Even-odd mask in view coordinates, concentric with the board's circular arc."""
@@ -21,6 +23,26 @@ def rounded_band(size, inset, start, end, radius):
         outline = Quartz.CGPathCreateWithRoundedRect(rect, r, r, None)
         Quartz.CGPathAddPath(path, None, outline)
     return path
+
+
+def corner_lenses(size, inset, radius):
+    """Local distortions of the live AppKit sample underneath the artwork."""
+    import Quartz
+
+    width, height = size
+    offset = radius - inset
+    lenses = []
+    for x in (offset, width - offset):
+        for y in (offset, height - offset):
+            lens = Quartz.CIFilter.filterWithName_('CIBumpDistortion')
+            if lens is None:
+                raise RuntimeError('Core Image corner lens unavailable')
+            lens.setDefaults()
+            lens.setValue_forKey_(Quartz.CIVector.vectorWithX_Y_(x, y), 'inputCenter')
+            lens.setValue_forKey_(radius * LENS_RADIUS_FACTOR, 'inputRadius')
+            lens.setValue_forKey_(1.0, 'inputScale')
+            lenses.append(lens)
+    return lenses
 
 
 class GlassRim:
@@ -119,11 +141,15 @@ class GlassRim:
                 corners = mask.mask()
                 if corners is not None:
                     corners.setFrame_(mask.bounds())
-                    reach = radius * 4
+                    reach = radius * SAMPLE_REACH
                     centres = [(cx-inset, cy-inset) for cx in (radius/2,width-radius/2)
                                for cy in (radius/2,height-radius/2)]
                     for fade,(cx,cy) in zip(corners.sublayers(),centres):
                         fade.setFrame_(((cx-reach,cy-reach),(2*reach,2*reach)))
+                    # Build immutable filter inputs when the paper changes
+                    # size. Core Animation evaluates them as the desktop moves.
+                    bounds = view.bounds().size
+                    view.layer().setFilters_(corner_lenses((bounds.width, bounds.height), inset, radius))
             self.key = key
         finally:
             Quartz.CATransaction.commit()

@@ -1,26 +1,48 @@
-"""Check screenshot pixels and board visibility on an owned physical test scene."""
+"""Check screenshot, export and clipboard pixels on a native review desktop."""
 from dataclasses import replace
+import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
 
+from PySide6.QtCore import QElapsedTimer, QProcess, QRect
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from mini_whiteboard.appearance import DisplayPolicy, LIQUID, THEMES
+from mini_whiteboard.appearance import DisplayPolicy, LIQUID, OPAQUE, THEMES
 from mini_whiteboard.app import WhiteboardApplication
 from mini_whiteboard.clipboard import mime_data, rendered_image
 from mini_whiteboard.geometry import Rect
 from mini_whiteboard.images import decoded
 from mini_whiteboard.platform import get_platform
-from mini_whiteboard.platform.windows import native
 from mini_whiteboard.snapping import SnapPreferences
 from tests.fake_platform import FakeHotkeys
-from .glass_optics import RemoteBackground
+from .glass_optics import RemoteBackground, photograph
 
 
-def check(folder):
+def clipboard_round_trip(app, objects, flattened):
+    app.clipboard().setMimeData(mime_data(objects, 'review'))
+    reader = QProcess()
+    reader.start(sys.executable, ['-m', 'scripts.clipboard_probe', '--pixel-hash'])
+    elapsed = QElapsedTimer()
+    elapsed.start()
+    while reader.state() != QProcess.ProcessState.NotRunning and elapsed.elapsed() < 10000:
+        QTest.qWait(20)  # Service the pasteboard owner's data requests.
+    if reader.state() != QProcess.ProcessState.NotRunning:
+        reader.kill()
+        reader.waitForFinished(2000)
+        raise RuntimeError('The clipboard reader timed out')
+    if reader.exitCode() != 0:
+        raise RuntimeError(bytes(reader.readAllStandardError()).decode(errors='replace'))
+    observed = json.loads(bytes(reader.readAllStandardOutput()))
+    rgba = flattened.convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+    return (observed.get('sha256') == hashlib.sha256(rgba.constBits()).hexdigest()
+            and observed['size'] == [rgba.width(), rgba.height()])
+
+
+def check(folder, *, native_clipboard=False):
     folder.mkdir(parents=True, exist_ok=True)
     app = QApplication([])
     bg = RemoteBackground()
@@ -33,11 +55,21 @@ def check(folder):
     try:
         scale = bg.ratio
         x, y = bg.origin.toTuple()
-        region = Rect(*(round(v*scale) for v in (x + 68, y + 68, 420, 220)))
+        units = scale if sys.platform == 'win32' else 1
+        region = Rect(*(round(v*units) for v in (x + 68, y + 68, 420, 220)))
 
         def frame():
-            QTest.qWait(160)
-            return native.capture_rect(region).convertToFormat(QImage.Format.Format_RGB32)
+            if sys.platform == 'darwin':
+                # The camera is part of the review. The material never reads a
+                # screen image. WindowServer captures use desktop points.
+                path = folder / 'desktop-readback.png'
+                photograph(bg, path, QRect(region.x, region.y, region.width, region.height), settle_ms=250)
+                image = QImage(str(path))
+            else:
+                from mini_whiteboard.platform.windows import native
+                QTest.qWait(160)
+                image = native.capture_rect(region)
+            return image.convertToFormat(QImage.Format.Format_RGB32)
 
         bg.palette_name, bg.phase = 'busy', 0
         bg.update()
@@ -66,16 +98,20 @@ def check(folder):
             checks[f'{theme} artwork and clipboard pixels'] = (
                 rendered_image(objects) == flattened and mime_data(objects, 'review').imageData() == flattened
             )
+            if native_clipboard:
+                checks[f'{theme} native pasteboard pixels'] = clipboard_round_trip(app, objects, flattened)
             checks[f'{theme} screenshot body has no material host'] = not image_board.native_glass
             controller.capture.chrome_suspended.emit(False)
         board = controller.create_board(region)
         prefs.set_theme(LIQUID)
-        checks['normal board has reported finish'] = board.native_glass == services.desktop.available_finish(
+        checks['normal board has reported finish'] = (board.native_glass or OPAQUE) == services.desktop.available_finish(
             LIQUID, board.display_policy, board.screen()
         )
         image_board.minimize_to_tray()
         controller.toggle_visibility()
-        checks['Hide All releases native host'] = not board.isVisible() and not getattr(board, '_backdrop', None)
+        checks['Hide All hides the board'] = not board.isVisible()
+        if sys.platform == 'win32':
+            checks['Hide All releases native host'] = not getattr(board, '_backdrop', None)
         controller.toggle_visibility()
         checks['Restore All restores eligible boards only'] = board.isVisible() and not image_board.isVisible()
         recover_to = board.native_glass or 'Opaque'
@@ -96,4 +132,8 @@ def check(folder):
 
 
 if __name__ == '__main__':
-    check(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--native-clipboard', action='store_true', help='Use only on a disposable desktop. Replaces its clipboard.')
+    args = parser.parse_args()
+    check(args.output, native_clipboard=args.native_clipboard)

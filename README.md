@@ -270,7 +270,7 @@ dragging another object selects and moves it even inside the current selection b
 
 Right-click for ordering and lock/unlock commands. Paste images or drop local
 PNG, JPEG and WEBP files. **Snap & Guides** controls Smart Guides and Grid Snap.
-The minus button hides a board while preserving contents and history; the red
+The minus button hides a board and preserves its contents and history. The
 × deletes that board. The tray/menu restores boards. Closing the last board
 leaves the utility running; choose **Exit/Quit Mini Whiteboard** to end the session.
 
@@ -283,8 +283,9 @@ and floating tools immediately. The former Glass preference opens as Frosted Gla
 Both glass boards use circular corners that grow with the smaller board dimension
 up to 42 logical pixels. Minimise and close sit directly on the surface, with
 feedback on hover, press and keyboard focus. On macOS 26, the centre of
-Liquid Glass transmits the desktop through a light tint. AppKit samples the
-moving background at the rim. Controls have a separate backing for legibility.
+Liquid Glass transmits the desktop through a light tint. At each corner, Core
+Animation bends AppKit’s live glass sample along the rounded rim. The floating
+tools and popovers have their own backing to keep labels legible.
 Frosted Glass diffuses the whole board evenly. Earlier supported Mac
 versions use Frosted Glass for either glass choice. Mac remains a Universal2
 Preview for macOS 14 and later. The system draws native Mac menus.
