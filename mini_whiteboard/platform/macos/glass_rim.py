@@ -45,7 +45,7 @@ class GlassRim:
                 # increase it toward the rim. Controls have their own backing.
                 self.field_mask = Quartz.CALayer.layer()
                 self.field_mask.setBackgroundColor_(Quartz.CGColorCreateGenericGray(1, .09))
-                for depth, opacity in ((8, .20), (6, .40), (4.5, 1.0)):
+                for depth, opacity in ((10, .20), (8, .40), (6, 1.0)):
                     band = Quartz.CAShapeLayer.layer()
                     band.setFillRule_(Quartz.kCAFillRuleEvenOdd)
                     band.setOpacity_(opacity)
@@ -74,7 +74,7 @@ class GlassRim:
                         fade.setColors_([Quartz.CGColorCreateGenericGray(1, 1),
                                          Quartz.CGColorCreateGenericGray(1, 1),
                                          Quartz.CGColorCreateGenericGray(1, 0)])
-                        fade.setLocations_([0, .45, 1])
+                        fade.setLocations_([0, .65, 1])
                         corners.addSublayer_(fade)
                     mask.setMask_(corners)
                 self.samples.append((view, mask, inset))
@@ -113,7 +113,7 @@ class GlassRim:
                 corners = mask.mask()
                 if corners is not None:
                     corners.setFrame_(mask.bounds())
-                    reach = radius * 2
+                    reach = radius * 4
                     centres = [(cx-inset, cy-inset) for cx in (radius/2,width-radius/2)
                                for cy in (radius/2,height-radius/2)]
                     for fade,(cx,cy) in zip(corners.sublayers(),centres):
