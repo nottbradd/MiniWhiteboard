@@ -280,15 +280,17 @@ The glass review build adds three saved choices under **Appearance**. White is t
 fresh-install default. Choosing Liquid Glass or Frosted Glass updates open boards
 and floating tools immediately. The former Glass preference opens as Frosted Glass.
 
-On macOS 26, Liquid Glass uses AppKit to refract the desktop near the rounded
-rim. Frosted Glass uses an evenly diffused backdrop. Earlier supported Mac
+Both glass boards use an 18-point circular corner. On macOS 26, the centre of
+Liquid Glass transmits the desktop through a light tint. AppKit samples the
+moving background at the rim. Controls have a separate backing for legibility.
+Frosted Glass diffuses the whole board evenly. Earlier supported Mac
 versions use Frosted Glass for either glass choice. Mac remains a Universal2
 Preview for macOS 14 and later. The system draws native Mac menus.
 
 On compatible Windows 11 displays, Frosted Glass softens the live desktop behind
-the board. It was verified with a moving line on an NVIDIA RTX 5060 Ti. On that
-desktop, Windows prevented the compositor from shifting the backdrop for a Liquid
-rim. The menu shows **Liquid Glass · uses Frosted Glass** when that fallback is active.
+the board. It was verified with a moving line on an NVIDIA RTX 5060 Ti. A native
+Windows layer could shift a blurred desktop sample, but the sharp line did not
+bend through the corner. The menu shows **Liquid Glass · uses Frosted Glass**.
 Windows 10, remote sessions, the tested Hyper-V display driver, high contrast and
 disabled transparency use an opaque surface. The saved choice is restored when the
 display supports it again.

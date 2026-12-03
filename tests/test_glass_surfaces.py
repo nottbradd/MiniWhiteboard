@@ -161,6 +161,7 @@ class GlassSurfaceTests(QtCase):
         for point,expected in samples:
             self.assertEqual(board.edges_at(point),expected)
             self.assertFalse(board.remove.geometry().contains(point.toPoint()))
+        self.assertFalse(board.edges_at(r.topLeft()+QPointF(1,1)))
         self.assertFalse(board.edges_at(QPointF(r.left()+25,r.top()+25)))
         board.canvas.preferences.set_theme('White')
         self.assertEqual(board.edges_at(QPointF(r.left()+5,r.top()+5)),Qt.Edge.LeftEdge|Qt.Edge.TopEdge)
