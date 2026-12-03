@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import sys
@@ -65,9 +66,11 @@ def main():
         rest(600)
         counter.n = 0
         gpu = None
-        if args.gpu:
+        missing_driver = sys.platform == 'win32' and not shutil.which('nvidia-smi')
+        if args.gpu and not missing_driver:
             gpu = subprocess.Popen([sys.executable, str(Path(__file__).with_name('glass_gpu_sample.py')),
-                                    str(args.idle_seconds)], stdout=subprocess.PIPE, text=True)
+                                    str(args.idle_seconds)], stdout=subprocess.PIPE, text=True,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         wall, cpu = time.perf_counter(), time.process_time()
         counter.started = wall
         rest(1000*args.idle_seconds)
@@ -75,6 +78,8 @@ def main():
         counter.started = None
         idle = dict(duration_s=duration, process_cpu_s=time.process_time()-cpu, paints=counter.n,
                     events_ms=counter.events)
+        if args.gpu and missing_driver:
+            idle['gpu'] = {'status': 'unavailable', 'reason': 'No supported device counter on this adapter'}
         if gpu is not None:
             try:
                 output, _ = gpu.communicate(timeout=8)
@@ -91,6 +96,9 @@ def main():
                             Qt.MouseButton.NoButton if kind == QEvent.Type.MouseButtonRelease else btn,
                             Qt.KeyboardModifier.NoModifier)
             app.sendEvent(b.canvas, e)
+        if sys.platform == 'win32' and not b.isActiveWindow():
+            from scripts.glass_controls_review import activate_owned_board
+            activate_owned_board(b)
         send(QEvent.Type.MouseButtonPress, 45, 110)
         times, intervals = [], []
         count = 0
@@ -120,7 +128,11 @@ def main():
         loop.exec()
         send(QEvent.Type.MouseButtonRelease, 45+abs((count%800)-400), 115+59*math.sin(count*.021))
         app.processEvents()
-        assert len(b.canvas.document.objects) == 1 and len(b.canvas.document.objects[0].points) >= 1200
+        objects = b.canvas.document.objects
+        if len(objects) != 1 or len(getattr(objects[0], 'points', ())) < 1200:
+            detail = dict(theme=theme, dispatched=count, objects=len(objects), active=b.isActiveWindow(),
+                          points=[len(getattr(item, 'points', ())) for item in objects], idle=idle)
+            raise RuntimeError('Incomplete paced stroke: '+json.dumps(detail))
         def p95(samples):
             return sorted(samples)[math.ceil(.95*len(samples))-1]
         report[theme] = dict(native=b.native_glass, idle=idle, drawing=dict(

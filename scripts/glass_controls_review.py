@@ -1,5 +1,6 @@
 """Native UI photographs, keyboard/mouse checks and contrast samples on a test desktop."""
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -76,6 +77,39 @@ def activate_owned_board(board):
     QTest.qWait(75)
     if native.cursor_position()==target:
         move(*cursor)
+
+
+def external_foreground():
+    """Return the foreground process for diagnosing Windows fixture interruptions."""
+    if sys.platform != 'win32':
+        return None
+    import ctypes
+    from ctypes import wintypes as W
+    from mini_whiteboard.platform.windows import native
+
+    front = native.bind(native.user32, 'GetForegroundWindow', W.HWND)()
+    pid = W.DWORD()
+    native.bind(native.user32, 'GetWindowThreadProcessId', W.DWORD, W.HWND, ctypes.POINTER(W.DWORD))(
+        front, ctypes.byref(pid))
+    return pid.value if pid.value and pid.value != os.getpid() else None
+
+
+def open_draw_options(board, manager):
+    activate_owned_board(board)
+    QTest.qWait(300)
+    manager.refresh()
+    palette = manager.palette
+    if palette is None or not palette.isVisible():
+        raise RuntimeError('The active board did not show its floating tools')
+    palette.refresh_appearance()
+    QTest.keyClick(board.canvas, Qt.Key.Key_F6)
+    QTest.qWait(80)
+    QTest.keyClick(palette.buttons['Draw'], Qt.Key.Key_Down)
+    QTest.qWait(240)
+    options = manager.options
+    if options is None or not options.isVisible() or not palette.isVisible():
+        raise RuntimeError('Toolbar or popover disappeared during keyboard opening.')
+    return palette, options
 
 def luminance(rgb):
     value = np.asarray(rgb, dtype=float)/255
@@ -159,6 +193,11 @@ def run(folder):
     prefs.set_floating_tools(True)
     manager.activate(board)
     report = {'checks':{}, 'surfaces':{}, 'contrast':{}, 'window_actions':{}}
+    focus_losses = []
+    def record_focus(state):
+        if sys.platform == 'win32' and state != Qt.ApplicationState.ApplicationActive:
+            focus_losses.append(external_foreground())
+    app.applicationStateChanged.connect(record_focus)
     checks = report['checks']
     original_policy = platform.desktop.display_policy
     try:
@@ -168,20 +207,7 @@ def run(folder):
                 board.refresh_appearance()
             else:
                 prefs.set_theme(mode)
-            activate_owned_board(board)
-            QTest.qWait(300)
-            manager.refresh()
-            palette = manager.palette
-            if palette is None or not palette.isVisible():
-                raise RuntimeError('The active board did not show its floating tools')
-            palette.refresh_appearance()
-            QTest.keyClick(board.canvas,Qt.Key.Key_F6)
-            QTest.qWait(80)
-            QTest.keyClick(palette.buttons['Draw'],Qt.Key.Key_Down)
-            QTest.qWait(240)
-            options = manager.options
-            if options is None or not options.isVisible() or not palette.isVisible():
-                raise RuntimeError('Toolbar or popover disappeared during keyboard opening.')
+            palette, options = open_draw_options(board, manager)
             area = global_rect(board).united(global_rect(palette)).united(global_rect(options))
             area = area.adjusted(-12,-12,12,12).intersected(work)
             name = mode.lower().split()[0]
@@ -208,11 +234,30 @@ def run(folder):
                 report.setdefault('native_tool_visibility',{})[mode]=dict(
                     covered_by_fixture=before==int(bg.winId()),visible=palette.isVisible(),
                     target_is_toolbar=at_tool()==int(palette.winId()))
+            observed_losses = len(focus_losses)
             for scene in ('light', 'dark', 'busy'):
                 bg.palette_name = scene
                 bg.update()
                 path = folder/f'controls-{name}-{scene}.png'
                 photograph(bg, path, area)
+                if manager.options is not options or manager.palette is not palette:
+                    # Retiring a transient on a switch to another app is correct.
+                    # Discard that photograph; a deleted Qt widget has no geometry.
+                    owner = external_foreground()
+                    fixture_has_focus = app.activeWindow() is bg
+                    lost = focus_losses[observed_losses:]
+                    if not owner and not fixture_has_focus and not lost:
+                        raise RuntimeError(f'{mode}/{scene} lost its popover while the test app had focus')
+                    report.setdefault('interrupted_photos', []).append(
+                        {'mode': mode, 'scene': scene, 'foreground_pid': owner, 'fixture_active': fixture_has_focus,
+                         'deactivations': lost})
+                    palette, options = open_draw_options(board, manager)
+                    area = global_rect(board).united(global_rect(palette)).united(global_rect(options))
+                    area = area.adjusted(-12,-12,12,12).intersected(work)
+                    photograph(bg, path, area)
+                    if manager.options is not options or manager.palette is not palette:
+                        raise RuntimeError(f'{mode}/{scene} was interrupted a second time')
+                observed_losses = len(focus_losses)
                 with Image.open(path) as im:
                     labels = [x for x in options.findChildren(QLabel) if x.isVisible() and x.text()]
                     report['contrast'][f'{mode}/{scene}'] = dict(
