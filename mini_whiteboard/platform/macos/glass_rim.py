@@ -1,5 +1,12 @@
 """A narrow band of live AppKit glass samples below the Qt artwork."""
 
+# The native lens supplies displacement. Its sampling band and the opacity of
+# the clear field are independent of the Qt rim highlight.
+BOARD_BAND = (0.65, 2.6)
+BOARD_SAMPLES = ((2.8, .77, (.88, .74, .56, .43)),
+                 (-3.2, .38, (.64, .77, .88, .46)))
+FIELD_BANDS = ((5, .12), (3.0, .35), (1.4, .70))
+
 def rounded_band(size, inset, start, end, radius):
     """Even-odd mask in view coordinates, concentric with the board's circular arc."""
     import Quartz
@@ -28,9 +35,8 @@ class GlassRim:
             self.start, self.width = 0.9, 2.4
             layers = ((0.9, 0.14, (0.20, 0.60, 0.80, 0.52)),)
         else:
-            self.start, self.width = 1.4, 4.1
-            layers = ((2.8, 0.94, (0.99, 0.49, 0.015, 0.87)),
-                      (-3.2, 0.52, (0.03, 0.42, 0.88, 0.91)))
+            self.start, self.width = BOARD_BAND
+            layers = BOARD_SAMPLES
 
         self.samples = []
         self.base = base
@@ -45,7 +51,7 @@ class GlassRim:
                 # increase it toward the rim. Controls have their own backing.
                 self.field_mask = Quartz.CALayer.layer()
                 self.field_mask.setBackgroundColor_(Quartz.CGColorCreateGenericGray(1, .09))
-                for depth, opacity in ((10, .20), (8, .40), (6, 1.0)):
+                for depth, opacity in FIELD_BANDS:
                     band = Quartz.CAShapeLayer.layer()
                     band.setFillRule_(Quartz.kCAFillRuleEvenOdd)
                     band.setOpacity_(opacity)

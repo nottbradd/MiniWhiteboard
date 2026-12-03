@@ -51,6 +51,14 @@ jobs:
         run: |
           Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion
           Get-CimInstance Win32_ComputerSystem | Select-Object Model
+      - name: Photograph candidate rim samples on a neutral field
+        if: contains(github.event.head_commit.message, '[rim-study]') && matrix.os == 'macos-26'
+        run: python -u -m scripts.glass_rim_study verification/rim-study
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && contains(github.event.head_commit.message, '[rim-study]') && matrix.os == 'macos-26'
+        with:
+          name: rim-study
+          path: verification/rim-study
       - name: Run regression suite on the older Cocoa runtime
         if: matrix.os == 'macos-15'
         env:
@@ -73,7 +81,7 @@ jobs:
       - name: Measure the current and review builds on the same desktop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cf09dd5dc69b44ec0e7fb04858c00c64c60adf7d
+          ref: 6ef77af68cf101f77e5ac742b427b2f058f55a0d
           path: baseline
           persist-credentials: false
       - run: python -u -m scripts.glass_benchmark baseline verification/glass/baseline.json White "Frosted Glass" "Liquid Glass" --idle-seconds ${{ matrix.os == 'windows-11-arm' && 12 || 4 }}

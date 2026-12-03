@@ -9,7 +9,7 @@ GLASS_TINT = '#f5f5f7'
 GLASS_FALLBACK = '#edf0f5'
 WHITE = '#ffffff'
 HOVER = '#e5ecfb'
-GLASS_RADIUS = 18
+GLASS_RADIUS = 42
 POPOVER_RADIUS = 22
 UI_INK = '#181b24'
 UI_SECONDARY = '#4c5261'
@@ -38,7 +38,9 @@ def interface_font(role='action'):
 
 def corner_radius(rect, theme, *, popup=False):
     from .settings import RADIUS
-    preferred = POPOVER_RADIUS if popup else GLASS_RADIUS if is_glass(theme) else RADIUS
+    if is_glass(theme) and not popup:
+        return min(GLASS_RADIUS, min(rect.width(), rect.height()) * .15)
+    preferred = POPOVER_RADIUS if popup else RADIUS
     return min(preferred, rect.width()/2, rect.height()/2)
 
 
