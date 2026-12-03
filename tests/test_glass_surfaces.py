@@ -152,10 +152,12 @@ class GlassSurfaceTests(QtCase):
         board = self.board()
         board.canvas.preferences.set_theme('Glass')
         r = board.paper_rect()
-        samples=((QPointF(r.left()+8,r.top()+20),Qt.Edge.LeftEdge|Qt.Edge.TopEdge),
-                 (QPointF(r.right()-8,r.top()+20),Qt.Edge.RightEdge|Qt.Edge.TopEdge),
-                 (QPointF(r.left()+8,r.bottom()-20),Qt.Edge.LeftEdge|Qt.Edge.BottomEdge),
-                 (QPointF(r.right()-8,r.bottom()-20),Qt.Edge.RightEdge|Qt.Edge.BottomEdge))
+        # Probe just inside each circular arc and outside the control hit area.
+        inset = round(board.corner_radius() * (1-2**-.5)) + 2
+        samples=((QPointF(r.left()+inset,r.top()+inset),Qt.Edge.LeftEdge|Qt.Edge.TopEdge),
+                 (QPointF(r.right()-inset,r.top()+inset),Qt.Edge.RightEdge|Qt.Edge.TopEdge),
+                 (QPointF(r.left()+inset,r.bottom()-inset),Qt.Edge.LeftEdge|Qt.Edge.BottomEdge),
+                 (QPointF(r.right()-inset,r.bottom()-inset),Qt.Edge.RightEdge|Qt.Edge.BottomEdge))
         for point,expected in samples:
             self.assertEqual(board.edges_at(point),expected)
             self.assertFalse(board.remove.geometry().contains(point.toPoint()))

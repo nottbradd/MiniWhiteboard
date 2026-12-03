@@ -31,7 +31,8 @@ RIGHT, BOTTOM = LEFT + BOARD_W, TOP + BOARD_H
 
 
 def line_y(x, offset=0):
-    return BOTTOM - 27 + .54 * (x - RIGHT) + offset
+    # At both recorded poses the line crosses the 18-point lower-right arc.
+    return BOTTOM - 15 + .54 * (x - RIGHT) + offset
 
 
 class Background(QWidget):
@@ -282,7 +283,8 @@ def main():
                 if not record['native']:
                     assert phase['centre']['columns'] == 0
                 elif record['native'] == 'Liquid Glass':
-                    assert phase['centre']['signal'] > 15
+                    assert phase['centre']['signal'] >= .65 * raw[0]['centre']['signal']
+                    assert phase['centre']['width_sd'] <= 1.5 * raw[0]['centre']['width_sd']
                     assert max(abs(d-raw[0]['centre']['offset']) for _,d in phase['rim_samples']) > 1.5
                 else:
                     assert phase['centre'].get('width_sd',0) > raw[0]['centre']['width_sd']*1.5

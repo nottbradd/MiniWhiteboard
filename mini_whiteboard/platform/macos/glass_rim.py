@@ -28,9 +28,9 @@ class GlassRim:
             self.start, self.width = 0.9, 2.4
             layers = ((0.9, 0.14, (0.20, 0.60, 0.80, 0.52)),)
         else:
-            self.start, self.width = 3.0, 3.3
-            layers = ((2.6, 0.79, (0.99, 0.49, 0.015, 0.84)),
-                      (-3.0, 0.48, (0.03, 0.42, 0.88, 0.88)))
+            self.start, self.width = 1.4, 4.1
+            layers = ((2.8, 0.94, (0.99, 0.49, 0.015, 0.87)),
+                      (-3.2, 0.52, (0.03, 0.42, 0.88, 0.91)))
 
         self.samples = []
         self.base = base
