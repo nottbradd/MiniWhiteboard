@@ -112,7 +112,9 @@ class BoardWindow(QWidget):
 
     def layout_children(self):
         paper = self.paper_rect()
-        right = paper.right()-CONTROL_RIGHT-CONTROL_WIDTH
+        # Keep both complete hit targets in the paper, clear of its resize arc.
+        inset = max(CONTROL_RIGHT, round(self.corner_radius() * .55))
+        right = paper.right()-inset-CONTROL_WIDTH
         self.remove.setGeometry(round(right), round(paper.top()+CONTROL_TOP), CONTROL_WIDTH, CONTROL_HEIGHT)
         self.minus.setGeometry(round(right-CONTROL_WIDTH-CONTROL_GAP), round(paper.top()+CONTROL_TOP), CONTROL_WIDTH, CONTROL_HEIGHT)
         if self.canvas is not None:

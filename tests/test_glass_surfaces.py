@@ -42,7 +42,7 @@ class GlassSurfaceTests(QtCase):
         pixels = clipboard.rendered_image(canvas.document.objects)
         for finish in ('Glass', 'Liquid Glass', 'Frosted Glass'):
             board.canvas.preferences.set_theme(finish)
-            self.assertEqual(canvas.clip_spec.radius,18)
+            self.assertEqual(canvas.clip_spec.radius,42)
             self.assertEqual(canvas.clip_spec.radius,board.corner_radius())
         self.assertEqual(original_clip.radius,12)
         self.assertIs(canvas.document.objects[0],obj)

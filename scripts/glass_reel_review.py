@@ -31,7 +31,8 @@ def take_frame(background, path):
     point_window = native.bind(native.user32, 'WindowFromPoint', W.HWND, W.POINT)
     window_pid = native.bind(native.user32, 'GetWindowThreadProcessId', W.DWORD,
                              W.HWND, ctypes.POINTER(W.DWORD))
-    for dx, dy in ((5,5), (WIDTH-5,5), (5,HEIGHT-5), (WIDTH-5,HEIGHT-5), (WIDTH//2,HEIGHT//2)):
+    width,height = background.frame_size
+    for dx, dy in ((5,5), (width-5,5), (5,height-5), (width-5,height-5), (width//2,height//2)):
         pid = W.DWORD()
         window_pid(point_window(W.POINT(round((x+dx)*scale),round((y+dy)*scale))), ctypes.byref(pid))
         if pid.value not in (os.getpid(), background.pid):

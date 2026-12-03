@@ -83,7 +83,8 @@ class MacDesktop(QtDesktop):
                     effect.setMaterial_(AppKit.NSVisualEffectMaterialPopover)
                     effect.setBlendingMode_(AppKit.NSVisualEffectBlendingModeBehindWindow)
                     effect.setState_(AppKit.NSVisualEffectStateActive)
-                    effect.setAlphaValue_(0.95)
+                    # Keep the behind-window blur at full strength. Direct
+                    # transparency here would superimpose a second, sharp line.
                 effect.setAppearance_(AppKit.NSAppearance.appearanceNamed_(AppKit.NSAppearanceNameAqua))
                 effect.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
                 effect.setWantsLayer_(True)

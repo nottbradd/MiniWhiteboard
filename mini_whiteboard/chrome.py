@@ -57,7 +57,7 @@ class ChromeSample:
         self.builds += 1
 
 
-def paint_chrome(painter, widget, rect, sample, *, radius=6, hover=False, pressed=False, destructive=False):
+def paint_chrome(painter, widget, rect, sample, *, radius=6):
     board = widget.window()
     policy = getattr(board, 'display_policy', None)
     finish = getattr(board, 'control_finish', 'White')
@@ -68,22 +68,14 @@ def paint_chrome(painter, widget, rect, sample, *, radius=6, hover=False, presse
     dark = screenshot and (sample.dark or sample.image is None)
     if opaque:
         fill, border, ink = QColor('white'), QColor('#252932'), QColor('#151821')
-        if hover or pressed:
-            fill, border, ink = QColor('#252932'), QColor('white'), QColor('white')
     elif dark:
-        fill = QColor(28, 32, 40, 205 if pressed else 182 if hover else 155)
+        fill = QColor(28, 32, 40, 155)
         border, ink = QColor(255, 255, 255, 42), QColor('#f4f5f7')
     else:
-        fill = QColor(244, 247, 251, 220 if pressed else 198 if hover else 176)
+        fill = QColor(244, 247, 251, 176)
         border, ink = QColor(75, 89, 108, 45), QColor('#303746')
-    if not opaque and not hover and not pressed and finish == 'Frosted Glass':
+    if not opaque and finish == 'Frosted Glass':
         fill.setAlpha(194)
-    if destructive and (hover or pressed):
-        fill = QColor((164 if pressed else 148) if dark else (218 if pressed else 229),
-                      (36 if pressed else 47) if dark else (44 if pressed else 70), 61 if dark else 85,
-                      235 if opaque else 195 if pressed else 155)
-        ink = QColor('white') if dark or opaque else QColor('#8c1929')
-        border = QColor(240, 99, 114, 105)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     if not opaque and sample.image is not None:
         painter.drawImage(rect.topLeft(), sample.image)

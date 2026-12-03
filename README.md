@@ -280,7 +280,9 @@ The glass review build adds three saved choices under **Appearance**. White is t
 fresh-install default. Choosing Liquid Glass or Frosted Glass updates open boards
 and floating tools immediately. The former Glass preference opens as Frosted Glass.
 
-Both glass boards use an 18-point circular corner. On macOS 26, the centre of
+Both glass boards use circular corners that grow with the smaller board dimension
+up to 42 logical pixels. Minimise and close sit directly on the surface, with
+feedback on hover, press and keyboard focus. On macOS 26, the centre of
 Liquid Glass transmits the desktop through a light tint. AppKit samples the
 moving background at the rim. Controls have a separate backing for legibility.
 Frosted Glass diffuses the whole board evenly. Earlier supported Mac

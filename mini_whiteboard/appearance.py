@@ -1,7 +1,7 @@
 """Shared visual values; native compositor and accessibility policy stay in adapters."""
 from dataclasses import dataclass
 from PySide6.QtCore import QEasingCurve, QElapsedTimer, QPointF, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QPen, QRegion
+from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPen, QRegion
 
 ANIMATION_MS = 110
 ACCENT = '#2467f5'
@@ -59,7 +59,7 @@ def surface(theme, native_glass, policy, *, preview=False, popup=False):
     tint = QColor(GLASS_TINT)
     # Controls get their own legibility backing. Changing tint never moves ink
     # or alters the radius/blur of the native optical material.
-    alpha = 194 if popup else 12 if native_glass == LIQUID else 66
+    alpha = 194 if popup else 12 if native_glass == LIQUID else 37
     tint.setAlpha(32 if preview else alpha)
     return tint
 
@@ -75,16 +75,26 @@ def paint_surface(painter, rect, theme, native_glass, policy, *, popup=False, em
         # AppKit renders the displaced background, specular rim and dispersion.
         # Frost has a single quiet edge. The opaque material has no optical rim.
         liquid = native_glass == LIQUID and policy.transparency and not policy.high_contrast
-        edge = (QColor(255, 255, 255, 100) if liquid else QColor(79, 93, 110, 58))
+        edge = QColor(255, 255, 255, 160) if liquid else QColor(79, 93, 110, 58)
         if policy.high_contrast:
             edge = QColor(UI_INK)
         elif preview:
             edge = QColor(248, 252, 255, 225)
         elif emphasis:
             edge = QColor(63, 91, 129, round(69 + 58*emphasis))
+        elif native_glass == FROSTED and not popup:
+            # A single softly lit lip over the compositor's diffused colours.
+            light = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            light.setColorAt(0, QColor(255, 255, 255, 207))
+            light.setColorAt(.55, QColor(255, 255, 255, 122))
+            light.setColorAt(1, QColor(248, 250, 246, 91))
+            edge = QBrush(light)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(edge, 1))
-        painter.drawRoundedRect(rect.adjusted(.5, .5, -.5, -.5), max(0, radius-.5), max(0, radius-.5))
+        width = 1.5 if isinstance(edge, QBrush) else 1.0
+        inset = width/2
+        painter.setPen(QPen(edge, width))
+        painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset),
+                                max(0, radius-inset), max(0, radius-inset))
     elif popup:
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(BORDER), 1))

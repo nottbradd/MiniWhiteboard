@@ -85,6 +85,31 @@ def ring_contrast(image, crop, button):
     return round((float(np.median(inside))+.05)/(float(np.median(edge.min(axis=1)))+.05),2)
 
 
+def window_icon_measurement(shown, bare, button, region):
+    """Compare a native glyph with exactly the same pixels with its button hidden."""
+    rect = global_rect(button).translated(-region.x(),-region.y())
+    scale = shown.width/region.width()
+    box = tuple(round(v*scale) for v in (rect.x(),rect.y(),rect.x()+rect.width(),rect.y()+rect.height()))
+    top, under = (np.asarray(image.convert('RGB').crop(box),dtype=float) for image in (shown,bare))
+    height, width = under.shape[:2]
+    y, x = np.mgrid[:height,:width]
+    x, y = (x+.5-width/2)/scale, (y+.5-height/2)/scale
+    outside = np.maximum(abs(x),abs(y)) > 8
+    changed = np.max(abs(top-under),axis=2)
+    a,b = luminance(top),luminance(under)
+    ratio = (np.maximum(a,b)+.05)/(np.minimum(a,b)+.05)
+    # Sample multiple cross sections. Either the central ink or its narrow
+    # opposite-tone keyline can define the glyph against the moving desktop.
+    slices=[]
+    for pos in (-3,-2,-1,1,2,3):
+        column = abs(x-pos) <= .6
+        trace = abs(y-pos) <= 2.8 if button.delete else abs(y) <= 2.1
+        slices.append(float(ratio[column & trace].max()))
+    return {'glyph_contrast':round(float(np.median(slices)),2),
+            'changed_pixels_outside_glyph':int((changed[outside]>8).sum()),
+            'target':[button.width(),button.height()]}
+
+
 def run(folder):
     folder.mkdir(parents=True, exist_ok=True)
     app = QApplication([])
@@ -110,7 +135,7 @@ def run(folder):
     manager.add_board(board)
     prefs.set_floating_tools(True)
     manager.activate(board)
-    report = {'checks':{}, 'surfaces':{}, 'contrast':{}}
+    report = {'checks':{}, 'surfaces':{}, 'contrast':{}, 'window_actions':{}}
     checks = report['checks']
     original_policy = platform.desktop.display_policy
     try:
@@ -171,12 +196,34 @@ def run(folder):
                         text={x.text():sample(im, area, x) for x in labels},
                         tool_icon=sample(im, area, palette.buttons['Draw'], icon=True),
                         selected_ring=ring_contrast(im, area, palette.buttons['Draw']))
+                buttons=(board.minus,board.remove)
+                region=global_rect(board.minus).united(global_rect(board.remove)).adjusted(-3,-3,3,3)
+                visible=folder/f'window-{name}-{scene}.png'
+                behind=folder/f'window-{name}-{scene}-bare.png'
+                photograph(bg,visible,region,settle_ms=100)
+                try:
+                    for button in buttons:
+                        button.hide()
+                    photograph(bg,behind,region,settle_ms=160)
+                finally:
+                    for button in buttons:
+                        button.show()
+                with Image.open(visible) as shown, Image.open(behind) as bare:
+                    report['window_actions'][f'{mode}/{scene}']={
+                        button.accessibleName():window_icon_measurement(shown,bare,button,region) for button in buttons}
             manager.close_options(refocus=True)
         platform.desktop.display_policy = original_policy
         prefs.set_theme('Liquid Glass')
         board.refresh_appearance()
-        board.activate_explicitly()
+        activate_owned_board(board)
         QTest.qWait(200)
+        board.minus.setFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(board.minus,Qt.Key.Key_Tab)
+        QTest.qWait(90)
+        checks['window_action_tab_focus'] = board.remove.hasFocus()
+        title_area=global_rect(board.minus).united(global_rect(board.remove)).adjusted(-4,-4,4,4)
+        photograph(bg,folder/'window-keyboard-focus.png',title_area)
+        board.canvas.setFocus()
         palette = manager.palette
         QTest.mouseClick(palette.buttons['Eraser'],Qt.MouseButton.LeftButton)
         checks['mouse_select'] = board.canvas.tool == 'Eraser'
@@ -253,6 +300,10 @@ def run(folder):
             raise RuntimeError(f'Toolbar was occluded in the {mode} photographs.')
     if report.get('focus_contrast',0) < 3:
         raise RuntimeError('Keyboard focus missed its contrast target')
+    for scene, pair in report['window_actions'].items():
+        for action,reading in pair.items():
+            if reading['glyph_contrast']<3 or reading['changed_pixels_outside_glyph']>2:
+                raise RuntimeError(f'{scene} {action} failed the native icon check: {reading}')
 
 
 if __name__ == '__main__':

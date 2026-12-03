@@ -118,6 +118,30 @@ class SurfaceEdgeTests(QtCase):
             QTest.mouseRelease(button,Qt.MouseButton.LeftButton,pos=QPoint(-8,-8))
             self.assertTrue(board.isVisible())
 
+    def test_window_actions_leave_the_backdrop_clear_around_each_resting_glyph(self):
+        board=self.board()
+        for theme in ('White','Liquid Glass','Frosted Glass'):
+            board.canvas.preferences.set_theme(theme)
+            board.canvas.setFocus()
+            for button in (board.minus,board.remove):
+                button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse,False)
+                button.clearFocus()
+                rect=button.geometry()
+                shown=board.grab(rect).toImage()
+                button.hide()
+                bare=board.grab(rect).toImage()
+                button.show()
+                self.assertNotEqual(shown,bare)
+                scale=shown.devicePixelRatio()
+                for y in range(shown.height()):
+                    for x in range(shown.width()):
+                        if abs((x+.5)/scale-12)>8 or abs((y+.5)/scale-12)>8:
+                            self.assertEqual(shown.pixel(x,y),bare.pixel(x,y),(theme,x,y))
+                button.setFocus(Qt.FocusReason.TabFocusReason)
+                APP.processEvents()
+                self.assertTrue(button.hasFocus())
+                self.assertNotEqual(board.grab(rect).toImage(),shown)
+
     def test_preview_fill_is_lightweight_and_disabled_transparency_has_no_fill(self):
         for policy in (DisplayPolicy(),DisplayPolicy(transparency=False),DisplayPolicy(high_contrast=True)):
             image=self.image(360,220)

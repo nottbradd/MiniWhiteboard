@@ -1,4 +1,4 @@
-"""Native parameter study on a disposable macOS desktop, using the production board."""
+"""Measure candidate sampling regions with native AppKit views on a disposable Mac."""
 import json
 import sys
 from pathlib import Path
@@ -13,65 +13,111 @@ from mini_whiteboard.platform.macos import glass_rim as rim
 from mini_whiteboard.snapping import SnapPreferences
 from .glass_optics import RemoteBackground, LEFT, TOP, RIGHT, BOTTOM, BOARD_W, BOARD_H, photograph, measure, channel_separation
 
+def configure(board, kind, radius, band):
+    import AppKit
+    import Quartz
+    lens=board._glass_rim
+    _,effect,parent=board._visual_effect
+    if kind=='plain':return
+    for view,mask,inset in lens.samples:
+        if kind.startswith('round'):
+            r=radius*float(kind.split('-')[1])
+            view.setCornerRadius_(max(0,r-inset))
+        elif kind.startswith('regular'):
+            view.setStyle_(AppKit.NSGlassEffectViewStyleRegular)
+        elif kind.startswith('filter'):
+            filter_name,strength=kind.split('-')[1:]
+            f=Quartz.CIFilter.filterWithName_(filter_name)
+            f.setDefaults()
+            # Core Image coordinates belong to the effect view.
+            f.setValue_forKey_(Quartz.CIVector.vectorWithX_Y_(BOARD_W-radius-inset,radius-inset),'inputCenter')
+            f.setValue_forKey_(radius*1.65,'inputRadius')
+            f.setValue_forKey_(float(strength),'inputScale')
+            view.layer().setFilters_([f])
+        elif kind.startswith('lens'):
+            k=float(kind.split('-')[1])
+            view.setHidden_(True)
+            # An actual clear glass disc shares the outer board's corner arc.
+            # Mask in board coordinates so the glass never escapes the paper.
+            r=radius*k
+            mount=AppKit.NSGlassEffectView.alloc().initWithFrame_(((0,0),(2*r,2*r)))
+            mount.setStyle_(AppKit.NSGlassEffectViewStyleClear)
+            mount.setAppearance_(effect.appearance())
+            mount.setTintColor_(view.tintColor())
+            mount.setAlphaValue_(view.alphaValue())
+            mount.setWantsLayer_(True)
+            mount.setCornerRadius_(r)
+            ox,oy=BOARD_W-radius-r+inset,radius-r+inset
+            mount.setFrameOrigin_((ox,oy))
+            clip=Quartz.CAShapeLayer.layer()
+            clip.setFrame_(mount.bounds())
+            clip.setFillRule_(Quartz.kCAFillRuleEvenOdd)
+            path=rim.rounded_band((BOARD_W,BOARD_H),0,band[0],sum(band),radius)
+            move=Quartz.CGAffineTransformMakeTranslation(-ox,-oy)
+            clip.setPath_(Quartz.CGPathCreateCopyByTransformingPath(path,move))
+            mount.layer().setMask_(clip)
+            parent.addSubview_positioned_relativeTo_(mount,AppKit.NSWindowAbove,view)
+            board._study_views.append(mount)
+
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
-    app=QApplication([])
-    app.setQuitOnLastWindowClosed(False)
-    bg=RemoteBackground()
-    prefs=SnapPreferences()
-    board=BoardWindow('Mini Whiteboard',prefs)
+    app=QApplication([]);app.setQuitOnLastWindowClosed(False)
+    bg=RemoteBackground();prefs=SnapPreferences();board=BoardWindow('Mini Whiteboard',prefs)
     x,y=bg.origin.toTuple()
     old=((2.8,.94,(.99,.49,.015,.87)),(-3.2,.52,(.03,.42,.88,.91)))
-    mist=rim.BOARD_SAMPLES
-    veil=((2.8,.85,(.96,.68,.38,.65)),(-3.2,.51,(.40,.66,.92,.67)))
-    balanced=((2.8,1,(.98,.65,.30,.72)),(-3.2,.56,(.45,.70,.97,.68)))
-    neutral=((2.8,.90,(.87,.86,.84,.50)),(-3.2,.55,(.83,.85,.90,.51)))
-    bright=((2.8,1,(1,.82,.62,.67)),(-3.2,.64,(.71,.81,1,.66)))
-    clear=((2.8,.95,(1,1,1,0)),(-3.2,.52,(1,1,1,0)))
-    field=((5,.12),(3,.35),(1.4,.70))
-    variants=(
-        ('uncovered',None,(),()),('previous',(1.4,4.1),old,((10,.2),(8,.4),(6,1))),
-        ('mist',(.65,2.6),mist,field),('veil',(.6,2.8),veil,field),
-        ('silver',(.45,3.4),neutral,field),('clear',(.45,3.4),clear,field),
-        ('clear-wide',(.65,4.4),clear,field),('halo',(.65,3.4),bright,field),
-        ('opal',(.75,3.35),balanced,field),('opal-wide',(.7,4.2),balanced,field),
-        ('edge',(.55,2.35),old,field),('warm',(.65,3.3),((2.8,.94,(.99,.69,.31,.66)),),field),
-        ('inner',(1.0,2.7),bright,((7,.14),(4,.38),(2,.74))),
-        ('balanced-wide',(1.0,4.2),veil,((7,.15),(4,.38),(2,.7))),
-    )
+    silver=((2.8,.95,(.87,.86,.84,.5)),(-3.2,.55,(.83,.85,.90,.51)))
+    warm=((2.8,1,(.94,.76,.50,.59)),(-3.2,.53,(.60,.76,.91,.57)))
+    low=((1.5,.95,(.97,.86,.71,.42)),(-4.5,.62,(.75,.85,.99,.43)))
+    crystal=((.2,1,(1,1,1,0)),(-4,.55,(1,1,1,0)))
+    soft=((5,.12),(3,.35),(1.4,.7))
+    deep=((9,.16),(6,.38),(3.4,.84))
+    variants=[('uncovered',18,None,(),(),''),('baseline',18,(1.4,4.1),old,((10,.2),(8,.4),(6,1)),'plain')]
+    for r in (18,24,30,36.6):
+        variants.extend((f'{name}-{r}',r,band,style,field,'plain') for name,band,style,field in (
+            ('fine',(.7,3.3),warm,soft),('silver',(1.2,4.6),silver,deep),('wide',(.9,7.5),low,soft),
+            ('trans',(.5,7.5),crystal,deep),('clearwarm',(.6,8.5),warm,deep)))
+    for kind in ('round-0.45','round-0.72','round-1.4','round-2.0','regular','lens-0.62','lens-0.86','lens-1','lens-1.22','lens-1.52','filter-CIBumpDistortion-0.65','filter-CIBumpDistortion-1.0'):
+        variants.append((kind,36.6,(.45,7.5),low,soft,kind))
     rows={}
     try:
-        for name,band,layers,depth in variants:
+        for name,radius,band,layers,depth,kind in variants:
+            board._study_views=[]
             if band:
                 prefs.set_theme('White')
                 rim.BOARD_BAND,rim.BOARD_SAMPLES,rim.FIELD_BANDS=band,layers,depth
+                board.corner_radius=lambda:radius
                 prefs.set_theme(LIQUID)
                 if not board.isVisible():board.place(Rect(x+LEFT,y+TOP,BOARD_W,BOARD_H))
-                QTest.qWait(250)
+                QTest.qWait(130)
+                try: configure(board,kind,radius,band)
+                except Exception as error:
+                    print(name,repr(error),flush=True)
+                    rows[name]={'error':str(error)}
+                    continue
+                QTest.qWait(110)
                 assert board.native_glass==LIQUID
             rows[name]={}
             for palette in ('light','reel'):
                 bg.palette_name=palette
-                for phase in (None,0,12):
+                for phase in (None,-16,0,12):
                     bg.phase=phase;bg.update()
-                    photograph(bg,out/f"{palette}-{name}-{'bare' if phase is None else phase}.png",settle_ms=110)
+                    photograph(bg,out/f"{palette}-{name}-{'bare' if phase is None else phase}.png",settle_ms=85)
                 rows[name][palette]=[]
-                for phase in (0,12):
+                for phase in (-16,0,12):
                     m=measure(out,name,palette,phase)
                     src=measure(out,'uncovered',palette,phase)
                     basis=dict(src['rim_samples'])
                     delta=max(abs(v-basis[x]) for x,v in m['rim_samples'] if x in basis)
                     rows[name][palette].append({'bend':round(delta,2),'centre':m['centre'],'split':channel_separation(out,name,phase,palette)})
-            with Image.open(out/f'reel-{name}-bare.png') as im:
-                a=np.asarray(im.convert('RGB').resize((640,406)),dtype=float)
-            corner=a[BOTTOM-42:BOTTOM,RIGHT-42:RIGHT]
-            chroma=np.ptp(corner,axis=2)
+            with Image.open(out/f'reel-{name}-bare.png') as im:a=np.asarray(im.convert('RGB').resize((640,406)),dtype=float)
+            corner=a[BOTTOM-42:BOTTOM,RIGHT-42:RIGHT];chroma=np.ptp(corner,axis=2)
             rows[name]['chroma']=[int(chroma.max()),round(float(chroma.mean()),2),int((chroma>18).sum())]
             rows[name]['edge_values']=[int(x) for x in a[TOP:TOP+13,280,0]]
             if band:
                 bg.palette_name='paper';bg.phase=0;bg.update()
-                photograph(bg,out/('pastel-'+name+'.png'),settle_ms=100)
+                photograph(bg,out/('pastel-'+name+'.png'),settle_ms=85)
             print(name,[v['bend'] for v in rows[name]['light']],[(v['bend'],v['split']['rim_max']) for v in rows[name]['reel']],rows[name]['chroma'],flush=True)
+            for view in board._study_views:view.removeFromSuperview()
             (out/'study.json').write_text(json.dumps(rows,indent=2))
     finally:
         board.close();bg.close()

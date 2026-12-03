@@ -15,7 +15,7 @@ import sys
 from PIL import Image
 from PySide6 import __version__ as qt_binding
 from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -31,7 +31,7 @@ RIGHT, BOTTOM = LEFT + BOARD_W, TOP + BOARD_H
 
 
 def line_y(x, offset=0):
-    # At both recorded poses the line crosses the 18-point lower-right arc.
+    # The two poses cross the lower-right arc at different incident angles.
     return BOTTOM - 15 + .54 * (x - RIGHT) + offset
 
 
@@ -54,19 +54,24 @@ class Background(QWidget):
         if self.palette_name == 'paper':
             # The review wallpaper belongs to this independent desktop window.
             # Both lines are straight, neutral strokes all the way across it.
-            painter.fillRect(self.rect(), QColor('#f0e6d9'))
+            painter.fillRect(self.rect(), QColor('#f1e7dc'))
             painter.translate(self.margin,self.margin)
+            width, height = self.width()-2*self.margin, self.height()-2*self.margin
+            painter.scale(width/688, height/520)
             painter.setPen(Qt.PenStyle.NoPen)
-            for color, points in (
-                ('#b4cfda', [(-64,-64),(535,-64),(409,465),(-64,241)]),
-                ('#b4cba3', [(498,-64),(710,-64),(710,470),(348,470)]),
+            for start, end, points in (
+                ('#b9d9e7','#a3bdc9',[(-64,-64),(670,-64),(510,492),(-64,262)]),
+                ('#a9c898','#c0d4ae',[(563,-64),(760,-64),(760,592),(373,592)]),
             ):
-                painter.setBrush(QColor(color))
+                wash = QLinearGradient(0, 0, 688, 520)
+                wash.setColorAt(0, QColor(start))
+                wash.setColorAt(1, QColor(end))
+                painter.setBrush(wash)
                 painter.drawPolygon(QPolygonF([QPointF(x,y) for x,y in points]))
             if self.phase is not None:
-                painter.setPen(QPen(QColor('#41484b'),3))
-                painter.drawLine(QPointF(-64,24), QPointF(WIDTH+64,367))
-                painter.drawLine(QPointF(-64,520), QPointF(WIDTH+64,234))
+                painter.setPen(QPen(QColor('#41484b'),2.4))
+                painter.drawLine(QPointF(-64,-17), QPointF(752,433))
+                painter.drawLine(QPointF(-64,678), QPointF(752,335))
             return
         base, line = ('#e7ecec', '#2e4755')
         if self.palette_name == 'dark':
@@ -101,7 +106,7 @@ class Background(QWidget):
 def photograph(background, path, area=None, *, settle_ms=450):
     QTest.qWait(settle_ms)
     origin = background.mapToGlobal(QPoint()) if area is None else area.topLeft()
-    width, height = (WIDTH, HEIGHT) if area is None else (area.width(), area.height())
+    width, height = getattr(background,'frame_size',(WIDTH,HEIGHT)) if area is None else (area.width(), area.height())
     if sys.platform == 'darwin':
         subprocess.run(['/usr/sbin/screencapture', '-x',
                         f'-R{origin.x()},{origin.y()},{width},{height}', str(path)],
@@ -118,14 +123,15 @@ def photograph(background, path, area=None, *, settle_ms=450):
             raise RuntimeError('OS capture returned an empty or undersized image')
 
 
-def backdrop_process(connection, margin):
+def backdrop_process(connection, margin, frame_size):
     """A separate test application owns all moving pixels behind the real board."""
     app = QApplication([])
     bg = Background(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
     work = app.primaryScreen().availableGeometry()
     bg.margin = margin
-    x, y = work.x()+(work.width()-WIDTH)//2, work.y()+(work.height()-HEIGHT)//2
-    bg.setGeometry(x-margin, y-margin, WIDTH+2*margin, HEIGHT+2*margin)
+    width, height = frame_size
+    x, y = work.x()+(work.width()-width)//2, work.y()+(work.height()-height)//2
+    bg.setGeometry(x-margin, y-margin, width+2*margin, height+2*margin)
     bg.show()
     bg.raise_()
     bg.activateWindow()
@@ -153,12 +159,13 @@ def backdrop_process(connection, margin):
 class RemoteBackground:
     palette_name, phase, grazing = 'light', None, False
 
-    def __init__(self, travel=0):
+    def __init__(self, travel=0, frame_size=(WIDTH, HEIGHT)):
         context = get_context('spawn')
         self.channel, other = context.Pipe()
         self.travel = travel
+        self.frame_size = frame_size
         self.offset = 0
-        self.process = context.Process(target=backdrop_process,args=(other,travel),daemon=True)
+        self.process = context.Process(target=backdrop_process,args=(other,travel,frame_size),daemon=True)
         self.process.start()
         other.close()
         if not self.channel.poll(20):
