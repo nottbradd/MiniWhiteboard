@@ -25,6 +25,24 @@ def configure(board, kind, radius, band):
             view.setCornerRadius_(max(0,r-inset))
         elif kind.startswith('regular'):
             view.setStyle_(AppKit.NSGlassEffectViewStyleRegular)
+        elif kind.startswith('bend'):
+            _,reach,sampling,centre = kind.split('-')
+            rect = view.bounds().size
+            radius_sample = radius*float(sampling)
+            filters = []
+            for cx in (radius*float(centre)-inset, rect.width-radius*float(centre)+inset):
+                for cy in (radius*float(centre)-inset, rect.height-radius*float(centre)+inset):
+                    f=Quartz.CIFilter.filterWithName_('CIBumpDistortion')
+                    f.setDefaults()
+                    f.setValue_forKey_(Quartz.CIVector.vectorWithX_Y_(cx,cy),'inputCenter')
+                    f.setValue_forKey_(radius_sample,'inputRadius')
+                    f.setValue_forKey_(1.0,'inputScale')
+                    filters.append(f)
+            view.layer().setFilters_(filters)
+            corners=mask.mask()
+            extent=radius*float(reach)
+            for fade,(cx,cy) in zip(corners.sublayers(),[(cx-inset,cy-inset) for cx in (radius/2,BOARD_W-radius/2) for cy in (radius/2,BOARD_H-radius/2)]):
+                fade.setFrame_(((cx-extent,cy-extent),(2*extent,2*extent)))
         elif kind.startswith('filter'):
             filter_name,strength=kind.split('-')[1:]
             f=Quartz.CIFilter.filterWithName_(filter_name)
@@ -71,13 +89,17 @@ def main(out):
     crystal=((.2,1,(1,1,1,0)),(-4,.55,(1,1,1,0)))
     soft=((5,.12),(3,.35),(1.4,.7))
     deep=((9,.16),(6,.38),(3.4,.84))
-    variants=[('uncovered',18,None,(),(),''),('baseline',18,(1.4,4.1),old,((10,.2),(8,.4),(6,1)),'plain')]
-    for r in (18,24,30,36.6):
-        variants.extend((f'{name}-{r}',r,band,style,field,'plain') for name,band,style,field in (
-            ('fine',(.7,3.3),warm,soft),('silver',(1.2,4.6),silver,deep),('wide',(.9,7.5),low,soft),
-            ('trans',(.5,7.5),crystal,deep),('clearwarm',(.6,8.5),warm,deep)))
-    for kind in ('round-0.45','round-0.72','round-1.4','round-2.0','regular','lens-0.62','lens-0.86','lens-1','lens-1.22','lens-1.52','filter-CIBumpDistortion-0.65','filter-CIBumpDistortion-1.0'):
-        variants.append((kind,36.6,(.45,7.5),low,soft,kind))
+    variants=[('uncovered',36.6,None,(),(),'')]
+    thin=((2.0,.11),(1.1,.35))
+    gentle=((1.5,.72,(.97,.86,.71,.30)),(-4.5,.42,(.75,.85,.99,.30)))
+    clear=((1.5,.95,(1,1,1,0)),(-4.5,.62,(.79,.87,.99,.37)))
+    for label,style in (('warm',low),('soft',gentle),('clear',clear)):
+        for width in (1.75,3,4.25,5.75):
+            for radius in (1.65,2.2):
+                variants.append((f'{label}-w{width}-r{radius}',36.6,(.35,width),style,thin,f'bend-1.4-{radius}-1'))
+    for reach,rad,centre in ((1.05,1.5,.7),(1.3,1.8,.75),(1.2,2.0,.70),(1.5,1.8,1.2),
+                             (1.15,2.3,1.35),(1.35,2.0,1.15)):
+        variants.append((f'arc-{reach}-{rad}-{centre}',36.6,(.4,3.5),low,thin,f'bend-{reach}-{rad}-{centre}'))
     rows={}
     try:
         for name,radius,band,layers,depth,kind in variants:
