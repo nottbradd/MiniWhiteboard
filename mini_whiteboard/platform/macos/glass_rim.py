@@ -45,7 +45,7 @@ class GlassRim:
                 # increase it toward the rim. Controls have their own backing.
                 self.field_mask = Quartz.CALayer.layer()
                 self.field_mask.setBackgroundColor_(Quartz.CGColorCreateGenericGray(1, .09))
-                for depth, opacity in ((10, .20), (8, .40), (6, 1.0)):
+                for depth, opacity in ((8, .20), (6, .40), (4.5, 1.0)):
                     band = Quartz.CAShapeLayer.layer()
                     band.setFillRule_(Quartz.kCAFillRuleEvenOdd)
                     band.setOpacity_(opacity)
@@ -62,6 +62,21 @@ class GlassRim:
                 mask = Quartz.CAShapeLayer.layer()
                 mask.setFillRule_(Quartz.kCAFillRuleEvenOdd)
                 view.layer().setMask_(mask)
+                if not compact:
+                    # Neutral straight edges retain AppKit's own highlight.
+                    # Feather the extra native colour samples into the four bends.
+                    corners = Quartz.CALayer.layer()
+                    for _ in range(4):
+                        fade = Quartz.CAGradientLayer.layer()
+                        fade.setType_(Quartz.kCAGradientLayerRadial)
+                        fade.setStartPoint_((.5,.5))
+                        fade.setEndPoint_((1,1))
+                        fade.setColors_([Quartz.CGColorCreateGenericGray(1, 1),
+                                         Quartz.CGColorCreateGenericGray(1, 1),
+                                         Quartz.CGColorCreateGenericGray(1, 0)])
+                        fade.setLocations_([0, .45, 1])
+                        corners.addSublayer_(fade)
+                    mask.setMask_(corners)
                 self.samples.append((view, mask, inset))
                 parent.addSubview_positioned_relativeTo_(view, AppKit.NSWindowAbove, below)
                 below = view
@@ -95,6 +110,14 @@ class GlassRim:
                 mask.setFrame_(view.bounds())
                 mask.setPath_(rounded_band((width,height), inset, self.start,
                                            self.start + self.width, radius))
+                corners = mask.mask()
+                if corners is not None:
+                    corners.setFrame_(mask.bounds())
+                    reach = radius * 2
+                    centres = [(cx-inset, cy-inset) for cx in (radius/2,width-radius/2)
+                               for cy in (radius/2,height-radius/2)]
+                    for fade,(cx,cy) in zip(corners.sublayers(),centres):
+                        fade.setFrame_(((cx-reach,cy-reach),(2*reach,2*reach)))
             self.key = key
         finally:
             Quartz.CATransaction.commit()
