@@ -1,15 +1,16 @@
 """Editable JSON MIME plus a normal image on the Windows clipboard; no pickle."""
 import base64
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import math
 from uuid import uuid4
 
 from PySide6.QtCore import QMimeData, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QColorSpace, QImage, QPainter
 
 from .document import Stroke, Shape, Text, ImageObject
 from .geometry import Rect
+from .images import decoded
 from .transforms import Affine, Erasure, PaintClip
 from .settings import CLIPBOARD_MIME, MAX_CLIPBOARD_BYTES, SHAPES
 from . import rendering
@@ -139,6 +140,16 @@ def rendered_image(objects):
     scale = min(1, 4096/max(bounds.width(), bounds.height()))
     image = QImage(max(1, math.ceil(bounds.width()*scale)), max(1, math.ceil(bounds.height()*scale)),
                    QImage.Format.Format_ARGB32_Premultiplied)
+    # A captured screen can carry its display's ICC profile. Keep the bottom
+    # bitmap's RGB space so untouched pixels retain both their bytes and colour.
+    srgb = QColorSpace(QColorSpace.NamedColorSpace.SRgb)
+    space = next((decoded(obj.png).colorSpace() for obj in objects if isinstance(obj, ImageObject)), QColorSpace())
+    if space.isValid():
+        if not space.isValidTarget() or space.colorModel() != QColorSpace.ColorModel.Rgb:
+            space = srgb
+        image.setColorSpace(space)
+    working_space = space if space.isValid() else srgb
+    ink_transform = srgb.transformationToColorSpace(working_space)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing |
@@ -146,7 +157,18 @@ def rendered_image(objects):
     painter.scale(scale, scale)
     painter.translate(-bounds.left(), -bounds.top())
     for obj in objects:
-        rendering.paint_object(painter, obj)
+        data = rendering.paint_data(obj)
+        if isinstance(obj, ImageObject):
+            source_space = data.image.colorSpace()
+            if (source_space if source_space.isValid() else srgb) != working_space:
+                source = QImage(data.image)
+                if not source_space.isValid():
+                    source.setColorSpace(srgb)
+                data = replace(data, image=source.convertedToColorSpace(working_space))
+        elif not ink_transform.isIdentity():
+            ink = ink_transform.map(QColor(obj.color))
+            obj = replace(obj, color=ink.name(QColor.NameFormat.HexArgb))
+        rendering.paint_object(painter, obj, data)
     painter.end()
     return image
 

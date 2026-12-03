@@ -1,14 +1,14 @@
 """Screenshot pixels reach the boundary while small chrome stays out of output."""
 from dataclasses import replace
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QColorSpace, QImage, QPainter
 from PySide6.QtTest import QTest
 from tests.qt_case import APP, QtCase, wait_until
 from tests.fake_platform import fake_platform
 from mini_whiteboard.app import WhiteboardApplication
 from mini_whiteboard.geometry import Rect
 from mini_whiteboard import clipboard, images, rendering
-from mini_whiteboard.document import Text
+from mini_whiteboard.document import Stroke, Text
 from mini_whiteboard.appearance import DisplayPolicy
 from mini_whiteboard.settings import CONTROL_HIT_PADDING
 
@@ -28,6 +28,26 @@ class ScreenshotChromeTests(QtCase):
         board = self.controller.create_screenshot_board(Rect(80, 90, *size), image)
         APP.processEvents()
         return board, image
+
+    def test_colour_managed_export_preserves_the_backdrop_and_converts_foreground_ink(self):
+        p3 = QColorSpace(QColorSpace.NamedColorSpace.DisplayP3)
+        srgb = QColorSpace(QColorSpace.NamedColorSpace.SRgb)
+        source = QImage(40, 30, QImage.Format.Format_RGB32)
+        source.fill(QColor('#ad643e'))
+        source.setColorSpace(p3)
+        backdrop = images.from_image(source, locked=True)
+        original = clipboard.rendered_image((backdrop,))
+        self.assertEqual(original.colorSpace(), p3)
+        self.assertEqual(original.copy(2, 2, 40, 30).convertToFormat(source.format()), source)
+        overlay = QImage(8, 8, QImage.Format.Format_RGB32)
+        overlay.fill(QColor('red'))
+        stroke = Stroke(((18, 15), (31, 15)), width=5, color='#ff0000')
+        output = clipboard.mime_data((backdrop, images.from_image(overlay, (5, 5)), stroke), 'review').imageData()
+        red_in_p3 = srgb.transformationToColorSpace(p3).map(QColor('red')).name()
+        self.assertEqual(output.colorSpace(), p3)
+        self.assertEqual(output.pixelColor(3, 3), source.pixelColor(1, 1))
+        self.assertEqual(output.pixelColor(9, 9).name(), red_in_p3)
+        self.assertEqual(output.pixelColor(26, 17).name(), red_in_p3)
 
     def test_screenshot_canvas_origin_ratio_and_pixels_under_controls(self):
         for theme in ('White', 'Glass'):

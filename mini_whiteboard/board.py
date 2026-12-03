@@ -392,6 +392,22 @@ class BoardWindow(QWidget):
             return
         super().keyPressEvent(event)
 
+    def focusNextPrevChild(self, forward):
+        # Cocoa can omit tool buttons from default Tab traversal. The drawing
+        # surface and its two window actions have a small, explicit focus order.
+        canvas = getattr(self, 'canvas', None)
+        if (canvas is not None and canvas.editor is None and not canvas.help_panel.isVisible()
+                and self.minus.isVisible() and self.remove.isVisible()):
+            order = (canvas, self.minus, self.remove)
+            current = self.focusWidget()
+            if current in order:
+                step = 1 if forward else -1
+                target = order[(order.index(current) + step) % len(order)]
+                reason = Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason
+                target.setFocus(reason)
+                return True
+        return super().focusNextPrevChild(forward)
+
     def cancel_window_gesture(self):
         if self._gesture:
             self.desktop.set_window_rect(self, self._gesture[2])
